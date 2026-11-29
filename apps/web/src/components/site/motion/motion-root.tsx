@@ -63,7 +63,6 @@ export function MotionRoot() {
     return () => {
       stop();
       delete root.dataset.engine;
-      root.style.removeProperty("--scroll");
     };
   }, []);
 
@@ -159,16 +158,19 @@ export function MotionRoot() {
     let last: PointerEvent | null = null;
     const apply = () => {
       frame = 0;
-      if (!last) return;
-      for (const el of items) {
-        const r = el.getBoundingClientRect();
-        const dx = last.clientX - (r.left + r.width / 2);
-        const dy = last.clientY - (r.top + r.height / 2);
+      const pointer = last;
+      if (!pointer) return;
+      // Prima tutte le letture, poi tutte le scritture: una sola misura del layout per movimento.
+      const rects = items.map((el) => el.getBoundingClientRect());
+      items.forEach((el, i) => {
+        const r = rects[i]!;
+        const dx = pointer.clientX - (r.left + r.width / 2);
+        const dy = pointer.clientY - (r.top + r.height / 2);
         const reach = Math.max(r.width, r.height) * 0.9;
         const near = Math.hypot(dx, dy) < reach;
         el.style.setProperty("--mgx", near ? `${(dx * 0.18).toFixed(1)}px` : "0px");
         el.style.setProperty("--mgy", near ? `${(dy * 0.25).toFixed(1)}px` : "0px");
-      }
+      });
     };
     const onMove = (e: PointerEvent) => {
       if (e.pointerType !== "mouse") return;

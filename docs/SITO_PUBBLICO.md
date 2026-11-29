@@ -90,6 +90,14 @@ d'avvio (con il nonce della CSP) nasconde i contenuti "in entrata" solo se JavaS
 comunque dopo 2,5 s. Scorrimento morbido (Lenis) solo con mouse su macchine capaci; telefoni e
 macchine modeste ricevono il livello "lite" (niente derive né sfocature in movimento).
 
+Prestazioni del motore di scorrimento (`motion/scroll-engine.ts`): a ogni fotogramma prima si leggono
+tutte le posizioni (`getBoundingClientRect`), poi si scrivono tutti i valori, e un valore uguale al
+precedente non si riscrive. Alternare letture e scritture costringe il browser a ricalcolare il layout
+per ogni elemento: sulla home costava 14 s di layout forzati in 6 s di scorrimento (~25 fps); con
+letture e scritture separate lo scorrimento resta a 60 fps. `--scroll` si scrive solo sugli elementi
+che lo usano (`.scroll-line`, `.site-seal`), non su `<html>`, che farebbe ricalcolare lo stile di
+tutta la pagina.
+
 ## Tablet 3D, sezione fissa e griglia bento (home)
 
 **Tablet 3D in apertura** (`components/site/tablet/`). Il tablet è costruito in codice con
@@ -97,7 +105,10 @@ three.js e `@react-three/fiber` (nessun file `.glb` nel repository): scocca in a
 schermo e fotocamera. Sullo schermo c'è `public/site/tablet-panoramica.jpg`, una schermata vera della
 panoramica con l'azienda DEMO. Scendendo, il tablet passa da inclinato a dritto e più grande
 (`p` da 0 a 1 calcolato dalla posizione del blocco, con smorzamento); il puntatore aggiunge una lieve
-parallasse. La scena si ferma (`frameloop="never"`) quando esce dallo schermo.
+parallasse. La scena disegna solo quando qualcosa si muove (`frameloop="demand"`: scorrimento,
+puntatore o tablet non ancora fermo) e si ferma del tutto (`frameloop="never"`) quando esce dallo
+schermo. La posizione del blocco si misura solo al cambio di layout; a ogni fotogramma si usa
+`scrollY`, senza leggere il layout. Materiali `MeshStandardMaterial` e densità massima 1,5×.
 
 Il 3D si carica solo dopo l'avvio e solo se: larghezza ≥ 768 px, nessun «riduci movimento», memoria
 del dispositivo ≥ 4 GB (se il browser la dichiara) e WebGL disponibile. In tutti gli altri casi resta
