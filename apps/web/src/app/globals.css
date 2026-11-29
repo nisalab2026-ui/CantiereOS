@@ -175,9 +175,9 @@ body {
 }
 
 /* --- Superfici "Cantiere digitale" ---------------------------------------- */
-.bg-card {
-  backdrop-filter: blur(var(--glass-blur));
-}
+/* Le card non sfocano lo sfondo: dietro c'è solo il gradiente morbido, che sfocato resta uguale, e
+   ricalcolare la sfocatura di ogni card a ogni fotogramma di scorrimento rallentava tutto il gestionale.
+   Il vetro sfocato resta dove passa sopra il contenuto (.cos-glass: barre, intestazione, pannelli). */
 .bg-card.shadow-xs,
 .bg-card.shadow-sm {
   box-shadow: var(--card-glow);
@@ -215,18 +215,7 @@ body::before {
     radial-gradient(30vmax 22vmax at 46% 30%, var(--aurora-1), transparent 70%),
     radial-gradient(26vmax 22vmax at 78% 52%, var(--aurora-2), transparent 70%),
     radial-gradient(30vmax 22vmax at 52% 74%, var(--aurora-3), transparent 70%);
-  animation: cos-aurora 26s ease-in-out infinite alternate;
-}
-@keyframes cos-aurora {
-  0% {
-    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
-  }
-  50% {
-    transform: translate3d(3vmax, -2vmax, 0) rotate(8deg) scale(1.06);
-  }
-  100% {
-    transform: translate3d(-3vmax, 2vmax, 0) rotate(-6deg) scale(1);
-  }
+  /* fermo: uno sfondo in movimento costringeva il browser a ridisegnare la pagina di continuo */
 }
 .cos-glass {
   box-shadow: var(--card-glow);
@@ -358,7 +347,7 @@ body::before {
 
 /* Ingresso dei contenuti, a cascata con --i (0, 1, 2…) */
 .cos-enter {
-  animation: cos-enter 360ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation: cos-enter 220ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
   animation-delay: calc(var(--i, 0) * 45ms);
 }
 .cos-fade {

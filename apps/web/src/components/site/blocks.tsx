@@ -50,7 +50,7 @@ export function PageIntro({
         {lead ? (
           <p
             className="site-in mt-8 max-w-2xl text-base text-muted-foreground sm:text-lg"
-            style={{ "--d": "450ms" } as React.CSSProperties}
+            style={{ "--d": "260ms" } as React.CSSProperties}
           >
             {lead}
           </p>

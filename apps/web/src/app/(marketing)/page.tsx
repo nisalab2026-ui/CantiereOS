@@ -46,18 +46,18 @@ export default async function HomePage() {
           </p>
           <h1 className="mx-auto max-w-5xl text-[clamp(2.7rem,8.4vw,7rem)] leading-[0.94] font-semibold tracking-[-0.045em]">
             <SplitWords text="Il cantiere in ordine," />{" "}
-            <SplitWords text="dall'ufficio al telefono." delay={280} wordClassName="site-accent" />
+            <SplitWords text="dall'ufficio al telefono." delay={160} wordClassName="site-accent" />
           </h1>
           <p
             className="site-in mx-auto mt-7 max-w-2xl text-base text-muted-foreground sm:text-lg"
-            style={{ "--d": "600ms" } as React.CSSProperties}
+            style={{ "--d": "340ms" } as React.CSSProperties}
           >
             Scadenze, moduli di controllo, documenti, attività e pagamenti in un solo posto. La tua
             squadra lavora sugli stessi dati, in ufficio e in cantiere.
           </p>
           <div
             className="site-in mt-9 flex flex-wrap justify-center gap-3"
-            style={{ "--d": "760ms" } as React.CSSProperties}
+            style={{ "--d": "440ms" } as React.CSSProperties}
           >
             <Link
               href={signedIn ? "/app" : "/registrati"}

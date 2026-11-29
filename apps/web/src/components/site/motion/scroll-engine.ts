@@ -1,11 +1,3 @@
-import type Lenis from "lenis";
-
-declare global {
-  interface Window {
-    __lenis?: Lenis;
-  }
-}
-
 /**
  * Coreografia allo scorrimento del sito pubblico, in un solo ciclo requestAnimationFrame (stesso motore
  * del sito Lume Studio). Il markup si attiva con attributi e il CSS trasforma i numeri scritti qui in
@@ -19,16 +11,15 @@ declare global {
  *   sul telefono resta lo scorrimento col dito con aggancio).
  * - `data-stack`: card fisse che si impilano; ogni figlio riceve `--cover` (0 → 1) mentre la successiva lo copre.
  * - `data-marquee`: nastro di testo che gira da solo, accelera e si inclina con lo scorrimento.
- * - `--scroll` su `.scroll-line` e `.site-seal`: quanto si è scesi nella pagina (non su <html>, che
- *   costringerebbe a ricalcolare lo stile di tutta la pagina a ogni fotogramma).
+ * - `[data-scroll-progress]`: riceve `--scroll`, quanto si è scesi nella pagina (linea di avanzamento, sigillo).
  *
- * Cambiano solo transform, opacity e proprietà personalizzate, composte dalla GPU. Lo scorrimento morbido
- * (Lenis) si aggiunge solo con mouse o trackpad su una macchina capace; al tocco resta quello del telefono.
- * Con "riduci movimento" non parte niente.
+ * Prestazioni: lo scorrimento resta quello nativo del browser (nessuno scorrimento "morbido" simulato, che
+ * aggiunge ritardo). A ogni fotogramma prima si leggono tutte le posizioni, poi si scrivono i valori, e solo
+ * se sono cambiati: così il browser non ricalcola la pagina a metà. `--scroll` va sugli elementi che lo usano,
+ * mai su <html>, che farebbe ricalcolare gli stili di tutta la pagina. Il ciclo gira solo mentre si scorre o
+ * mentre un nastro è sullo schermo. Con "riduci movimento" non parte niente.
  */
-export function startScrollEngine(options: { smooth: boolean }): () => void {
-  const root = document.documentElement;
-  let lenis: Lenis | null = null;
+export function startScrollEngine(): () => void {
   let disposed = false;
   let frame = 0;
   let lastY = window.scrollY;
@@ -44,18 +35,32 @@ export function startScrollEngine(options: { smooth: boolean }): () => void {
   let stacks: HTMLElement[][] = [];
   let hscrolls: HScroll[] = [];
   let marquees: Marquee[] = [];
-  let scrollHeight = root.scrollHeight;
-  /** Elements that show how far down the page is (`--scroll`); written on them, not on <html>,
-   * because a custom property on the root makes the browser restyle the whole page every frame. */
-  let scrollMeters: HTMLElement[] = [];
+  let pageProgress: HTMLElement[] = [];
+  let maxScroll = 1;
+
+  /** Ultimo valore scritto per ogni elemento e proprietà: si riscrive solo ciò che cambia. */
+  const written = new WeakMap<HTMLElement, Record<string, string>>();
+  const pending: [HTMLElement, string, string][] = [];
+  const queue = (el: HTMLElement, prop: string, value: string) => {
+    const prev = written.get(el);
+    if (prev?.[prop] === value) return;
+    pending.push([el, prop, value]);
+  };
+  const flush = () => {
+    for (const [el, prop, value] of pending) {
+      if (prop === "transform") el.style.transform = value;
+      else el.style.setProperty(prop, value);
+      const prev = written.get(el);
+      if (prev) prev[prop] = value;
+      else written.set(el, { [prop]: value });
+    }
+    pending.length = 0;
+  };
 
   const measure = () => {
-    scrollHeight = root.scrollHeight;
-    scrollMeters = Array.from(document.querySelectorAll<HTMLElement>(".scroll-line, .site-seal"));
-    // measure() may reset styles (pinned sections on a narrow screen): forget what was written.
-    written = new WeakMap();
     parallax = Array.from(document.querySelectorAll<HTMLElement>("[data-parallax]"));
     progress = Array.from(document.querySelectorAll<HTMLElement>("[data-progress]"));
+    pageProgress = Array.from(document.querySelectorAll<HTMLElement>("[data-scroll-progress]"));
     scrubs = Array.from(document.querySelectorAll<HTMLElement>("[data-scrub]"));
     for (const s of scrubs) {
       const words = s.querySelectorAll<HTMLElement>(".scrub-word");
@@ -99,81 +104,74 @@ export function startScrollEngine(options: { smooth: boolean }): () => void {
         ];
       },
     );
-    lenis?.resize();
+    maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
   };
 
   const visible = (r: DOMRect, vh: number) => r.bottom > -vh * 0.25 && r.top < vh * 1.25;
   const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
-  /** Last value written per element and property: unchanged values are not written again. */
-  let written = new WeakMap<HTMLElement, Record<string, string>>();
-  const writes: Array<[HTMLElement, string, string]> = [];
-  const queue = (el: HTMLElement, prop: string, value: string) => {
-    const seen = written.get(el);
-    if (seen?.[prop] === value) return;
-    if (seen) seen[prop] = value;
-    else written.set(el, { [prop]: value });
-    writes.push([el, prop, value]);
-  };
-
   const update = (now: number) => {
     frame = 0;
     if (disposed) return;
     const vh = window.innerHeight;
-    const y = lenis ? lenis.scroll : window.scrollY;
+    const y = window.scrollY;
     const dt = Math.min(64, now - lastT) || 16;
-    const raw = lenis ? lenis.velocity : ((y - lastY) / dt) * 16;
+    const raw = ((y - lastY) / dt) * 16;
     velocity += (raw - velocity) * 0.18;
     lastY = y;
     lastT = now;
 
-    // Phase 1, reads only. Every getBoundingClientRect after a style write forces the browser to
-    // recompute the whole layout; reading everything first costs one layout per frame instead of one
-    // per element (the profile showed 14 s of forced layouts in 6 s of scrolling).
-    const max = Math.max(1, scrollHeight - vh);
-    const scrolled = (y / max).toFixed(4);
-    for (const el of scrollMeters) queue(el, "--scroll", scrolled);
+    // 1) Solo letture: tutte le posizioni in un colpo, prima di cambiare qualsiasi cosa.
+    const rect = (el: HTMLElement) => el.getBoundingClientRect();
+    const parallaxRects = parallax.map(rect);
+    const progressRects = progress.map(rect);
+    const scrubRects = scrubs.map(rect);
+    const stackRects = stacks.map((cards) => cards.map(rect));
+    const hscrollRects = hscrolls.map((h) => rect(h.el));
+    const marqueeRects = marquees.map((m) => rect(m.el));
 
-    for (const el of parallax) {
-      const r = el.getBoundingClientRect();
-      if (!visible(r, vh)) continue;
+    // 2) Solo scritture.
+    const page = clamp01(y / maxScroll).toFixed(4);
+    for (const el of pageProgress) queue(el, "--scroll", page);
+    parallax.forEach((el, i) => {
+      const r = parallaxRects[i]!;
+      if (!visible(r, vh)) return;
       const speed = Number(el.dataset.parallax) || 0.1;
       const offset = r.top + r.height / 2 - vh / 2;
       queue(el, "--py", `${(offset * -speed).toFixed(1)}px`);
-    }
-    for (const el of progress) {
-      const r = el.getBoundingClientRect();
-      if (!visible(r, vh)) continue;
+    });
+    progress.forEach((el, i) => {
+      const r = progressRects[i]!;
+      if (!visible(r, vh)) return;
       queue(el, "--vp", clamp01((vh - r.top) / (vh + r.height)).toFixed(3));
-    }
-    for (const el of scrubs) {
-      const r = el.getBoundingClientRect();
-      if (!visible(r, vh)) continue;
+    });
+    scrubs.forEach((el, i) => {
+      const r = scrubRects[i]!;
+      if (!visible(r, vh)) return;
       // Starts when the paragraph enters the lower part of the screen, done by the time it reaches the upper third.
       queue(el, "--sp", clamp01((vh * 0.88 - r.top) / (r.height + vh * 0.5)).toFixed(3));
-    }
-    for (const cards of stacks) {
-      const rects = cards.map((c) => c.getBoundingClientRect());
-      for (let i = 0; i < cards.length; i++) {
-        const card = rects[i]!;
-        if (!visible(card, vh)) continue;
+    });
+    stacks.forEach((cards, s) => {
+      const rects = stackRects[s]!;
+      cards.forEach((card, i) => {
+        const r = rects[i]!;
+        if (!visible(r, vh)) return;
         const next = rects[i + 1];
-        const cover = next ? (card.bottom - next.top) / Math.max(1, card.height) : 0;
-        queue(cards[i]!, "--cover", clamp01(cover).toFixed(3));
-      }
-    }
-    for (const h of hscrolls) {
-      const r = h.el.getBoundingClientRect();
-      if (!visible(r, vh)) continue;
+        const cover = next ? (r.bottom - next.top) / Math.max(1, r.height) : 0;
+        queue(card, "--cover", clamp01(cover).toFixed(3));
+      });
+    });
+    hscrolls.forEach((h, i) => {
+      const r = hscrollRects[i]!;
+      if (!visible(r, vh)) return;
       const p = clamp01(-r.top / Math.max(1, r.height - vh));
       queue(h.track, "transform", `translate3d(${(-p * h.distance).toFixed(1)}px, 0, 0)`);
       queue(h.el, "--hp", p.toFixed(3));
-    }
+    });
     const lean = Math.max(-8, Math.min(8, velocity * 0.35));
     let marqueeOnScreen = false;
-    for (const m of marquees) {
-      const r = m.el.getBoundingClientRect();
-      if (!visible(r, vh) || !m.half) continue;
+    marquees.forEach((m, i) => {
+      if (!visible(marqueeRects[i]!, vh) || !m.half) return;
       marqueeOnScreen = true;
       const boost = 1 + Math.min(6, Math.abs(velocity) * 0.25);
       const direction = velocity < -0.5 ? -1 : 1;
@@ -185,15 +183,10 @@ export function startScrollEngine(options: { smooth: boolean }): () => void {
         "transform",
         `translate3d(${m.x.toFixed(1)}px, 0, 0) skewX(${(-lean).toFixed(2)}deg)`,
       );
-    }
-
-    // Phase 2, writes only.
-    for (const [el, prop, value] of writes) el.style.setProperty(prop, value);
-    writes.length = 0;
-
-    // The marquees run on their own, so the loop keeps going while one is on screen; elsewhere the
-    // loop sleeps until the next scroll, leaving the frame to the browser.
-    if (marqueeOnScreen) schedule();
+    });
+    flush();
+    // Si continua solo se un nastro è sullo schermo o la velocità non si è ancora spenta.
+    if (marqueeOnScreen || Math.abs(velocity) > 0.05) schedule();
   };
 
   const schedule = () => {
@@ -203,9 +196,14 @@ export function startScrollEngine(options: { smooth: boolean }): () => void {
   measure();
   schedule();
   window.addEventListener("scroll", schedule, { passive: true });
+  let resizeFrame = 0;
   const onResize = () => {
-    measure();
-    schedule();
+    if (resizeFrame) return;
+    resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = 0;
+      measure();
+      schedule();
+    });
   };
   window.addEventListener("resize", onResize);
   wide.addEventListener("change", onResize);
@@ -213,34 +211,14 @@ export function startScrollEngine(options: { smooth: boolean }): () => void {
   const ro = new ResizeObserver(onResize);
   ro.observe(document.body);
 
-  if (options.smooth) {
-    void import("lenis").then(({ default: LenisClass }) => {
-      if (disposed) return;
-      lenis = new LenisClass({
-        autoRaf: true,
-        // Più reattivo: la pagina segue la rotella senza "galleggiare".
-        lerp: 0.15,
-        wheelMultiplier: 1.1,
-        anchors: true,
-        prevent: (node) => node.closest("[data-lenis-prevent], dialog, [role=dialog]") !== null,
-      });
-      lenis.on("scroll", schedule);
-      window.__lenis = lenis;
-      root.dataset.smooth = "";
-    });
-  }
-
   return () => {
     disposed = true;
     cancelAnimationFrame(frame);
+    cancelAnimationFrame(resizeFrame);
     window.removeEventListener("scroll", schedule);
     window.removeEventListener("resize", onResize);
     wide.removeEventListener("change", onResize);
     ro.disconnect();
-    for (const el of scrollMeters) el.style.removeProperty("--scroll");
-    lenis?.destroy();
-    delete window.__lenis;
-    delete root.dataset.smooth;
   };
 }
 

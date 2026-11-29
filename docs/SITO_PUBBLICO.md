@@ -87,16 +87,15 @@ Stesso motore del sito Lume Studio (`components/site/motion/`), adattato allo st
 Regole: si muovono solo `transform`, `opacity`, `filter` e proprietà personalizzate. Ogni effetto ha
 uno stato fermo: senza JavaScript e con `prefers-reduced-motion` la pagina si legge tutta. Lo script
 d'avvio (con il nonce della CSP) nasconde i contenuti "in entrata" solo se JavaScript gira e li mostra
-comunque dopo 2,5 s. Scorrimento morbido (Lenis) solo con mouse su macchine capaci; telefoni e
-macchine modeste ricevono il livello "lite" (niente derive né sfocature in movimento).
+comunque dopo 2,5 s. Lo scorrimento è quello nativo del browser (lo scorrimento "morbido" simulato con
+Lenis è stato tolto perché aggiungeva ritardo); telefoni e macchine modeste ricevono il livello "lite"
+(niente derive né sfocature in movimento).
 
-Prestazioni del motore di scorrimento (`motion/scroll-engine.ts`): a ogni fotogramma prima si leggono
-tutte le posizioni (`getBoundingClientRect`), poi si scrivono tutti i valori, e un valore uguale al
-precedente non si riscrive. Alternare letture e scritture costringe il browser a ricalcolare il layout
-per ogni elemento: sulla home costava 14 s di layout forzati in 6 s di scorrimento (~25 fps); con
-letture e scritture separate lo scorrimento resta a 60 fps. `--scroll` si scrive solo sugli elementi
-che lo usano (`.scroll-line`, `.site-seal`), non su `<html>`, che farebbe ricalcolare lo stile di
-tutta la pagina.
+Prestazioni del motore (`scroll-engine.ts`): a ogni fotogramma prima legge tutte le posizioni, poi
+scrive i valori e solo se cambiati; `--scroll` va solo sugli elementi con `data-scroll-progress` (mai su
+`<html>`, che ricalcolerebbe gli stili di tutta la pagina); il ciclo si ferma quando la pagina è ferma e
+nessun nastro è sullo schermo. Separare letture e scritture ha portato la home
+da ~25 a 60 fotogrammi al secondo (misura su un Mac M1).
 
 ## Tablet 3D, sezione fissa e griglia bento (home)
 

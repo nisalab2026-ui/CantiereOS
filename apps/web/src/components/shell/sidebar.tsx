@@ -3,7 +3,7 @@
 import { BrandMark } from "@/components/brand-logo";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import type { CompanyMembership } from "@cantiereos/core";
 import { cn } from "@/lib/cn";
@@ -21,6 +21,11 @@ export function SidebarNav({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  // Al passaggio del mouse (o con il tasto Tab) si scaricano già i dati della pagina, non solo lo
+  // scheletro: al clic la pagina si apre subito invece di mostrare il caricamento.
+  const prefetchFull = (href: string) =>
+    router.prefetch(href, { kind: "full" } as Parameters<typeof router.prefetch>[1]);
   const items = visibleNav(permissions);
   const groups = [...new Set(items.map((i) => i.group))];
   return (
@@ -41,6 +46,8 @@ export function SidebarNav({
                   <li key={i.href}>
                     <Link
                       href={i.href}
+                      onMouseEnter={() => prefetchFull(i.href)}
+                      onFocus={() => prefetchFull(i.href)}
                       onClick={() => onNavigate?.()}
                       aria-current={active ? "page" : undefined}
                       title={collapsed ? i.label : undefined}

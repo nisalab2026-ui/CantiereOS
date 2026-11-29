@@ -70,7 +70,7 @@ Mai comunicare uno stato **solo** con il colore: c'è sempre un'etichetta o un'i
 - Raggi: `sm` 6 px (input, badge), `md` 10 px (bottoni), `lg` 16 px (card, modali).
 - Ombre minime: solo card sollevate e menu/modali (`shadow-sm` / `shadow-lg`).
 - Movimento (classi in `globals.css`, componenti in `components/motion/`):
-  - ingresso dei contenuti `cos-enter` (fade + 8 px, 360 ms) a cascata con `--i`, anche sulle righe
+  - ingresso dei contenuti `cos-enter` (fade + 8 px, 220 ms) a cascata con `--i`, anche sulle righe
     delle tabelle; `app/(app)/app/template.tsx` lo applica a ogni cambio pagina;
   - menu, popover e modali `cos-pop` (scala + leggera rotazione 3D, 180 ms); menu mobile `cos-slide`;
   - **profondità 3D**: `Tilt` inclina le card KPI verso il puntatore (max 6°, solo mouse/penna, mai
@@ -79,10 +79,13 @@ Mai comunicare uno stato **solo** con il colore: c'è sempre un'etichetta o un'i
   - pannello del marchio nelle pagine di accesso: marchio fluttuante inclinabile (max 14°) e piano di
     cantiere in prospettiva che scorre.
   - **stile "liquid"**: dietro l'interfaccia tre macchie di colore sfumate (`body::before`, token
-    `--aurora-1/2/3`) si spostano in 38 s; card e barre sono vetro smerigliato (`--glass-blur`,
-    `.cos-glass`) con un riflesso in alto (`--liquid-sheen`) e un bordo di luce (`--card-glow`); il
+    `--aurora-1/2/3`), ferme per non far ridisegnare la pagina di continuo; le card sono vetro
+    chiaro senza sfocatura (dietro c'è solo il gradiente), mentre barre e pannelli sospesi sopra il
+    contenuto sono vetro smerigliato (`.cos-glass`); tutte hanno un riflesso in alto (`--liquid-sheen`) e un bordo di luce (`--card-glow`); il
     pulsante principale è attraversato da un riflesso al passaggio; i pulsanti rientrano leggermente
     alla pressione; `.cos-lift` solleva di 2 px le superfici cliccabili;
+  - **velocità**: i link del menu laterale scaricano i dati della pagina al passaggio del mouse o con
+    Tab (`router.prefetch` completo), così al clic la pagina si apre senza scheletro di caricamento;
   - le animazioni d'ingresso usano `fill-mode: backwards`: a fine animazione non resta alcun
     `transform` sugli elementi, che altrimenti impedirebbe la sfocatura del vetro in Chrome. In CSS
     scrivere `-webkit-backdrop-filter` **prima** di `backdrop-filter` (la build tiene solo l'ultima);

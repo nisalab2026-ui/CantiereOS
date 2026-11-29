@@ -35,7 +35,7 @@ export default async function MarketingLayout({ children }: { children: React.Re
       >
         Vai al contenuto
       </a>
-      <div aria-hidden className="scroll-line" />
+      <div aria-hidden className="scroll-line" data-scroll-progress />
       <SiteHeader nav={NAV} signedIn={signedIn} />
       <main id="contenuto">{children}</main>
       <SiteFooter contactEmail={contactEmail} />

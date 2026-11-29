@@ -5,7 +5,11 @@ export function Seal({ text, className }: { text: string; className?: string }) 
   return (
     <div aria-hidden className={className}>
       <div className="relative grid size-32 place-items-center rounded-full border border-border bg-card shadow-[0_20px_50px_-24px_var(--site-shadow)] backdrop-blur-md">
-        <svg viewBox="0 0 100 100" className="site-seal absolute inset-0 size-full">
+        <svg
+          viewBox="0 0 100 100"
+          className="site-seal absolute inset-0 size-full"
+          data-scroll-progress
+        >
           <defs>
             <path id="site-seal-path" d="M50 50 m-38 0 a38 38 0 1 1 76 0 a38 38 0 1 1 -76 0" />
           </defs>

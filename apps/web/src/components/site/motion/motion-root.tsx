@@ -53,13 +53,12 @@ export function MotionRoot() {
     };
   }, []);
 
-  // Coreografia per tutta la visita; scorrimento morbido solo con il mouse su una macchina capace.
+  // Coreografia per tutta la visita, sopra lo scorrimento nativo del browser.
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const root = document.documentElement;
     root.dataset.engine = "";
-    const smooth = motionTier() === "full" && window.matchMedia("(pointer: fine)").matches;
-    const stop = startScrollEngine({ smooth });
+    const stop = startScrollEngine();
     return () => {
       stop();
       delete root.dataset.engine;
@@ -156,20 +155,26 @@ export function MotionRoot() {
     if (items.length === 0) return;
     let frame = 0;
     let last: PointerEvent | null = null;
+    const pulled = new Set<HTMLElement>();
     const apply = () => {
       frame = 0;
-      const pointer = last;
-      if (!pointer) return;
-      // Prima tutte le letture, poi tutte le scritture: una sola misura del layout per movimento.
+      if (!last) return;
+      const { clientX, clientY } = last;
+      // Prima tutte le letture, poi le scritture; si toccano solo i controlli vicini o appena lasciati.
       const rects = items.map((el) => el.getBoundingClientRect());
       items.forEach((el, i) => {
         const r = rects[i]!;
-        const dx = pointer.clientX - (r.left + r.width / 2);
-        const dy = pointer.clientY - (r.top + r.height / 2);
-        const reach = Math.max(r.width, r.height) * 0.9;
-        const near = Math.hypot(dx, dy) < reach;
-        el.style.setProperty("--mgx", near ? `${(dx * 0.18).toFixed(1)}px` : "0px");
-        el.style.setProperty("--mgy", near ? `${(dy * 0.25).toFixed(1)}px` : "0px");
+        const dx = clientX - (r.left + r.width / 2);
+        const dy = clientY - (r.top + r.height / 2);
+        const near = Math.hypot(dx, dy) < Math.max(r.width, r.height) * 0.9;
+        if (near) {
+          pulled.add(el);
+          el.style.setProperty("--mgx", `${(dx * 0.18).toFixed(1)}px`);
+          el.style.setProperty("--mgy", `${(dy * 0.25).toFixed(1)}px`);
+        } else if (pulled.delete(el)) {
+          el.style.setProperty("--mgx", "0px");
+          el.style.setProperty("--mgy", "0px");
+        }
       });
     };
     const onMove = (e: PointerEvent) => {
